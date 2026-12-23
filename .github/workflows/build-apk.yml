@@ -1,16 +1,21 @@
+
 name: Build Pal Laich APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download project
+      - name: Download repository
         uses: actions/checkout@v4
 
       - name: Install Java
@@ -26,24 +31,44 @@ jobs:
 
       - name: Install Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Extract ZIP
-        run: unzip -q pal_laich_android_cloud_build.zip -d extracted
+      - name: Locate project ZIP
+        id: locate
+        run: |
+          FILE=$(find . -maxdepth 2 -name 'pal_laich_android_cloud_build.zip' -print -quit)
+          if [ -z "$FILE" ]; then
+            echo "Project ZIP not found!"
+            exit 1
+          fi
+          echo "zip=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Extract project
+        run: |
+          mkdir -p extracted
+          unzip -q "${{ steps.locate.outputs.zip }}" -d extracted
+          PROJECT=$(find extracted -name package.json -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT" ]; then
+            echo "package.json not found!"
+            exit 1
+          fi
+          echo "project=$PROJECT" >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        working-directory: extracted/pal_laich_android_project
+        working-directory: ${{ env.project }}
         run: npm install
 
-      - name: Add Android
-        working-directory: extracted/pal_laich_android_project
+      - name: Add Android platform
+        working-directory: ${{ env.project }}
         run: npx cap add android
 
       - name: Sync Android
-        working-directory: extracted/pal_laich_android_project
+        working-directory: ${{ env.project }}
         run: npx cap sync android
 
       - name: Build APK
-        working-directory: extracted/pal_laich_android_project/android
+        working-directory: ${{ env.project }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -52,4 +77,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pal-laich-apk
-          path: extracted/pal_laich_android_project/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.project }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
