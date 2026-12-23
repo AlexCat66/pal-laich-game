@@ -1,1 +1,56 @@
 
+name: Build Pal Laich APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract ZIP
+        run: unzip -q pal_laich_android_cloud_build.zip -d extracted
+
+      - name: Install dependencies
+        working-directory: extracted/pal_laich_android_project
+        run: npm install
+
+      - name: Add Android
+        working-directory: extracted/pal_laich_android_project
+        run: npx cap add android
+
+      - name: Sync Android
+        working-directory: extracted/pal_laich_android_project
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: extracted/pal_laich_android_project/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pal-laich-apk
+          path: extracted/pal_laich_android_project/android/app/build/outputs/apk/debug/app-debug.apk
